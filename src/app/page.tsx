@@ -1,69 +1,148 @@
-import Image from "next/image";
 
-export default function Home() {
+import Link from "next/link";
+import { createSupabaseServerClient } from "@/lib/supabase-server";
+import ArticleList, { type ArticleItem } from "./ArticleList";
+
+export default async function Home() {
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase
+    .from("openpage_articles")
+    .select(
+      "id, title, slug, description, category, cover_image_url, published_at, created_at"
+    )
+    .eq("status", "published")
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    console.error("Could not load OpenPage articles:", error.message);
+  }
+
+  const articles: ArticleItem[] = (data ?? []).map((article) => ({
+    id: article.id,
+    title: article.title,
+    slug: article.slug,
+    description: article.description ?? "",
+    category: article.category,
+    cover_image_url: article.cover_image_url,
+    date: article.published_at ?? article.created_at,
+  }));
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
+    <main className="min-h-screen bg-[#faf9f6] text-[#202020]">
+      {/* Header */}
+      <header className="border-b border-black/10 bg-white">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
+          <Link href="/" className="text-2xl font-black tracking-tight">
+            OpenPage<span className="text-orange-600">.</span>
+          </Link>
+
+          <nav className="flex items-center gap-6 text-sm font-medium">
+            <a href="#articles" className="hover:text-orange-600">
+              Articles
+            </a>
+
             <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+              href="#about"
+              className="hidden hover:text-orange-600 sm:block"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+              About
+            </a>
+          </nav>
+        </div>
+      </header>
+
+      {/* Hero Section */}
+      <section className="mx-auto max-w-6xl px-6 pb-16 pt-20 md:pb-24 md:pt-28">
+        <p className="mb-5 text-sm font-bold uppercase tracking-[0.2em] text-orange-700">
+          Ideas · Technology · Projects
+        </p>
+
+        <h1 className="max-w-3xl text-5xl font-black leading-tight tracking-tight md:text-7xl">
+          Every project has a story.
+        </h1>
+
+        <p className="mt-6 max-w-2xl text-lg leading-8 text-gray-600">
+          Explore projects, discover technology, and read the stories behind
+          the ideas people build.
+        </p>
+
+        <a
+          href="#articles"
+          className="mt-8 inline-block rounded-full bg-[#202020] px-7 py-3.5 font-semibold text-white transition hover:bg-orange-700"
+        >
+          Explore articles →
+        </a>
+      </section>
+
+      {/* Published Articles */}
+      <ArticleList articles={articles} />
+
+      {/* About OpenPage */}
+      <section id="about" className="border-t border-black/10 bg-white">
+        <div className="mx-auto max-w-6xl px-6 py-14">
+          <h2 className="text-2xl font-bold">About OpenPage</h2>
+
+          <p className="mt-3 max-w-2xl leading-7 text-gray-600">
+            OpenPage is a publishing platform for sharing projects, technical
+            knowledge and ideas. This is where every new story begins.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      </section>
+
+      {/* ColdStar OTT Promotional Section */}
+      <section className="bg-white px-6 py-12 md:py-16">
+        <div className="mx-auto max-w-6xl overflow-hidden rounded-3xl bg-[#202020] text-white shadow-xl">
+          <div className="relative px-7 py-12 md:px-14 md:py-16">
+            {/* Decorative background */}
+            <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-orange-600/20 blur-3xl" />
+
+            <div className="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-red-600/10 blur-3xl" />
+
+            <div className="relative max-w-3xl">
+              <p className="mb-5 text-xs font-bold uppercase tracking-[0.25em] text-orange-400 md:text-sm">
+                Discover More · Our Entertainment Platform
+              </p>
+
+              <h2 className="text-3xl font-black leading-tight tracking-tight md:text-5xl">
+                Stories are just the beginning.
+              </h2>
+
+              <p className="mt-5 max-w-2xl text-base leading-7 text-gray-300 md:text-lg md:leading-8">
+                Enjoyed exploring OpenPage? Take a break from reading and
+                discover ColdStar OTT, your destination for movies and
+                entertainment.
+              </p>
+
+              <div className="mt-8 flex flex-wrap items-center gap-4">
+                <a
+                  href="https://cold-start-ott.vercel.app/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-full bg-orange-600 px-7 py-3.5 font-bold text-white transition hover:-translate-y-0.5 hover:bg-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-400 focus:ring-offset-2 focus:ring-offset-[#202020]"
+                >
+                  Explore ColdStar OTT
+                  <span aria-hidden="true">→</span>
+                </a>
+
+                <span className="text-sm text-gray-400">
+                  Discover entertainment. Experience more.
+                </span>
+              </div>
+
+              <p className="mt-8 text-xs font-medium tracking-widest text-gray-500">
+                OPENPAGE × COLDSTAR OTT
+              </p>
+            </div>
+          </div>
         </div>
-      </main>
-    </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="bg-[#202020] px-6 py-6 text-center text-sm text-gray-300">
+        <p>© 2026 OpenPage. Ideas deserve to be shared.</p>
+      </footer>
+    </main>
   );
 }
