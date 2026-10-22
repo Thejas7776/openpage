@@ -36,7 +36,7 @@ export async function POST(request: Request) {
 
     const { data: article, error: articleError } = await supabase
       .from("openpage_articles")
-      .select("id")
+      .select("id, slug")
       .eq("id", articleId)
       .eq("status", "published")
       .maybeSingle();
@@ -48,9 +48,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const { error } = await supabase.from("openpage_views").insert({
+    const { error } = await supabase.from("openpage_page_views").insert({
       article_id: articleId,
       visitor_id: visitorId,
+      page_path: `/articles/${article.slug}`,
     });
 
     if (error) {

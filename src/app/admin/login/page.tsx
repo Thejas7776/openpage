@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState } from "react";
@@ -8,7 +7,6 @@ import { useRouter } from "next/navigation";
 
 export default function AdminLoginPage() {
   const router = useRouter();
-
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -25,11 +23,10 @@ export default function AdminLoginPage() {
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
       );
 
-      const { error: loginError } =
-        await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
+      const { error: loginError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
 
       if (loginError) {
         setError("Sign-in failed. Check your email and password.");
@@ -53,20 +50,15 @@ export default function AdminLoginPage() {
         </Link>
 
         <h1 className="mt-8 text-2xl font-bold">Admin sign in</h1>
-
         <p className="mt-2 text-sm leading-6 text-slate-600">
           Sign in using your authorized OpenPage administrator account.
         </p>
 
         <form onSubmit={handleLogin} className="mt-7 space-y-5">
           <div>
-            <label
-              htmlFor="email"
-              className="mb-2 block text-sm font-medium"
-            >
+            <label htmlFor="email" className="mb-2 block text-sm font-medium">
               Email address
             </label>
-
             <input
               id="email"
               type="email"
@@ -85,7 +77,6 @@ export default function AdminLoginPage() {
             >
               Password
             </label>
-
             <input
               id="password"
               type="password"
@@ -119,7 +110,7 @@ export default function AdminLoginPage() {
           href="/"
           className="mt-6 inline-block text-sm font-medium text-blue-600 hover:text-blue-800"
         >
-          ← Back to website
+          Back to website
         </Link>
       </div>
     </main>

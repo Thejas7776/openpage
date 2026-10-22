@@ -12,6 +12,7 @@ type Article = {
   description: string | null;
   content: string;
   category: string;
+  author_name: string | null;
   cover_image_url: string | null;
   published_at: string | null;
   created_at: string;
@@ -28,7 +29,7 @@ export default async function ArticlePage({
   const { data, error } = await supabase
     .from("openpage_articles")
     .select(
-      "id, title, slug, description, content, category, cover_image_url, published_at, created_at"
+      "id, title, slug, description, content, category, author_name, cover_image_url, published_at, created_at"
     )
     .eq("slug", slug)
     .eq("status", "published")
@@ -88,6 +89,11 @@ export default async function ArticlePage({
             year: "numeric",
           })}
         </p>
+        {article.author_name && (
+          <p className="mt-2 text-sm text-slate-600">
+            By <span className="font-medium">{article.author_name}</span>
+          </p>
+        )}
 
         {article.cover_image_url && (
           <div className="mt-8 overflow-hidden rounded-2xl border border-slate-200 bg-white">

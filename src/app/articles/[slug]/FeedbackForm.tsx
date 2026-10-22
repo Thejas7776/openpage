@@ -4,7 +4,7 @@
 import { useState, type FormEvent } from "react";
 
 type FeedbackFormProps = {
-  articleId: string;
+  articleId?: string;
 };
 
 export default function FeedbackForm({ articleId }: FeedbackFormProps) {
@@ -41,8 +41,27 @@ export default function FeedbackForm({ articleId }: FeedbackFormProps) {
         throw new Error(result.error || "Could not submit feedback.");
       }
 
-      setSuccess(true);
-      setMessage("Thank you! Your feedback has been submitted.");
+      const adminEmailSent =
+        result && typeof result === "object" && "adminEmailSent" in result
+          ? result.adminEmailSent === true
+          : null;
+      const thankYouEmailSent =
+        result && typeof result === "object" && "thankYouEmailSent" in result
+          ? result.thankYouEmailSent === true
+          : null;
+      const responseMessage =
+        result && typeof result === "object" && "message" in result &&
+        typeof result.message === "string"
+          ? result.message
+          : "Feedback submitted.";
+
+      if (adminEmailSent === false || thankYouEmailSent === false) {
+        setSuccess(false);
+        setMessage(responseMessage);
+      } else {
+        setSuccess(true);
+        setMessage(responseMessage);
+      }
       setName("");
       setEmail("");
       setRating(5);
@@ -62,7 +81,9 @@ export default function FeedbackForm({ articleId }: FeedbackFormProps) {
     <section className="mt-10 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
       <h2 className="text-2xl font-bold">Share your feedback</h2>
       <p className="mt-2 text-slate-600">
-        Tell us what you thought about this article.
+        {articleId
+          ? "Tell us what you thought about this article."
+          : "Tell us what you think about OpenPage."}
       </p>
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-5">

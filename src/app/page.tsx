@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import ArticleList, { type ArticleItem } from "./ArticleList";
+import FeedbackForm from "./articles/[slug]/FeedbackForm";
 
 export default async function Home() {
   const supabase = await createSupabaseServerClient();
@@ -49,6 +50,13 @@ export default async function Home() {
             >
               About
             </a>
+
+            <Link
+              href="/write"
+              className="rounded-full bg-[#202020] px-4 py-2 text-white transition hover:bg-orange-700"
+            >
+              Write an article
+            </Link>
           </nav>
         </div>
       </header>
@@ -89,6 +97,10 @@ export default async function Home() {
             knowledge and ideas. This is where every new story begins.
           </p>
         </div>
+      </section>
+
+      <section className="mx-auto max-w-4xl px-6 py-14">
+        <FeedbackForm />
       </section>
 
       {/* ColdStar OTT Promotional Section */}

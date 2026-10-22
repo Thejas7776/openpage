@@ -2,65 +2,68 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
+const MAX_TITLE_LENGTH = 200;
+const MAX_DESCRIPTION_LENGTH = 500;
+const MAX_AUTHOR_LENGTH = 80;
+const MAX_CATEGORY_LENGTH = 100;
+const MAX_CONTENT_LENGTH = 20_000;
+
 export async function POST(request: Request) {
-  const supabase = await createSupabaseServerClient();
+  let body: unknown;
 
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return NextResponse.redirect(
-      new URL("/admin/login", request.url),
-      303
-    );
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
-  const { data: isAdmin, error: adminError } = await supabase.rpc(
-    "is_openpage_admin"
-  );
-
-  if (adminError || isAdmin !== true) {
-    return NextResponse.json(
-      { error: "You are not authorized to create articles." },
-      { status: 403 }
-    );
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
-  const formData = await request.formData();
+  const input = body as Record<string, unknown>;
+  const authorName =
+    typeof input.author_name === "string" ? input.author_name.trim() : "";
+  const title = typeof input.title === "string" ? input.title.trim() : "";
+  const description =
+    typeof input.description === "string" ? input.description.trim() : "";
+  const category =
+    typeof input.category === "string" ? input.category.trim() : "";
+  const content = typeof input.content === "string" ? input.content.trim() : "";
+  const coverImage =
+    typeof input.cover_image_url === "string"
+      ? input.cover_image_url.trim()
+      : "";
+  const honeypot = typeof input.website === "string" ? input.website.trim() : "";
 
-  const title = String(formData.get("title") ?? "").trim();
-  const description = String(formData.get("description") ?? "").trim();
-  const category = String(formData.get("category") ?? "").trim();
-  const content = String(formData.get("content") ?? "").trim();
-  const coverImage = String(formData.get("cover_image_url") ?? "").trim();
-  const status = String(formData.get("status") ?? "draft");
-
-  if (!title || !description || !category || !content) {
-    return NextResponse.json(
-      { error: "Please fill in all required fields." },
-      { status: 400 }
-    );
+  if (honeypot) {
+    return NextResponse.json({ error: "Invalid submission." }, { status: 400 });
   }
 
-  if (!["draft", "published"].includes(status)) {
+  if (
+    authorName.length < 1 ||
+    authorName.length > MAX_AUTHOR_LENGTH ||
+    title.length < 1 ||
+    title.length > MAX_TITLE_LENGTH ||
+    description.length > MAX_DESCRIPTION_LENGTH ||
+    category.length < 1 ||
+    category.length > MAX_CATEGORY_LENGTH ||
+    content.length < 1 ||
+    content.length > MAX_CONTENT_LENGTH
+  ) {
     return NextResponse.json(
-      { error: "Invalid article status." },
+      { error: "Please check the required fields and their maximum lengths." },
       { status: 400 }
     );
   }
 
   let coverImageUrl: string | null = null;
-
   if (coverImage) {
     try {
       const parsedUrl = new URL(coverImage);
-
       if (parsedUrl.protocol !== "https:") {
         throw new Error("HTTPS required");
       }
-
       coverImageUrl = parsedUrl.toString();
     } catch {
       return NextResponse.json(
@@ -81,35 +84,47 @@ export async function POST(request: Request) {
     "-" +
     crypto.randomUUID().slice(0, 8);
 
-  const { data: article, error: insertError } = await supabase
+  const supabase = await createSupabaseServerClient();
+  const { error: insertError } = await supabase
     .from("openpage_articles")
     .insert({
       title,
       slug,
-      description,
+      description: description || null,
       category,
       content,
       cover_image_url: coverImageUrl,
-      status,
-      author_id: user.id,
-      published_at: status === "published" ? new Date().toISOString() : null,
-    })
-    .select("slug, status")
-    .single();
+      status: "published",
+      author_name: authorName,
+      published_at: new Date().toISOString(),
+    });
 
   if (insertError) {
-    console.error("OpenPage article creation failed:", insertError.message);
+    console.error("Public article submission failed:", {
+      code: insertError.code,
+      message: insertError.message,
+      details: insertError.details,
+      hint: insertError.hint,
+    });
 
-    return NextResponse.json(
-      { error: "Could not save the article. Check the terminal for details." },
-      { status: 500 }
-    );
+    const errorMessage =
+      insertError.code === "42703" || insertError.code === "PGRST204"
+        ? "The database is missing a publishing column. Run the OpenPage table publishing migration in Supabase SQL Editor."
+        : insertError.code === "42501"
+          ? "Supabase denied public publishing. Run the OpenPage table publishing migration."
+          : insertError.code === "23502"
+            ? "A required database column is not configured for public articles. Check the OpenPage table publishing migration."
+            : insertError.code === "23514"
+              ? "The database rejected one of the article fields. Check the required columns and constraints in openpage_articles."
+              : "Could not publish your article. Please try again later.";
+
+    const displayError =
+      process.env.NODE_ENV === "development"
+        ? `${errorMessage} (Supabase ${insertError.code}: ${insertError.message})`
+        : errorMessage;
+
+    return NextResponse.json({ error: displayError }, { status: 500 });
   }
 
-  const destination =
-    article.status === "published"
-      ? `/articles/${article.slug}`
-      : "/admin";
-
-  return NextResponse.redirect(new URL(destination, request.url), 303);
+  return NextResponse.json({ url: `/articles/${slug}` }, { status: 201 });
 }

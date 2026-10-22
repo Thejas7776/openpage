@@ -3,6 +3,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { trackArticleClick } from "@/lib/openpage-analytics";
 
 export type ArticleItem = {
   id: string;
@@ -94,6 +95,7 @@ export default function ArticleList({ articles }: ArticleListProps) {
           >
             <Link
               href={`/articles/${article.slug}`}
+              onClick={() => trackArticleClick(article.id)}
               className="flex h-48 items-center justify-center overflow-hidden bg-gradient-to-br from-orange-100 via-amber-50 to-rose-100"
               aria-label={`Read ${article.title}`}
             >
@@ -132,6 +134,7 @@ export default function ArticleList({ articles }: ArticleListProps) {
 
               <Link
                 href={`/articles/${article.slug}`}
+                onClick={() => trackArticleClick(article.id)}
                 className="mt-6 font-semibold hover:text-orange-700"
               >
                 Read article →

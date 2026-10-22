@@ -1,13 +1,63 @@
 
 import { NextResponse } from "next/server";
 import nodemailer from "nodemailer";
+import PDFDocument from "pdfkit";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
 export const runtime = "nodejs";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+function createFeedbackPdf({
+  feedbackId,
+  readerName,
+  readerEmail,
+  rating,
+  feedback,
+  articleTitle,
+  submittedAt,
+}: {
+  feedbackId: string;
+  readerName: string;
+  readerEmail: string;
+  rating: number;
+  feedback: string;
+  articleTitle: string | null;
+  submittedAt: Date;
+}): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const document = new PDFDocument({ margin: 56 });
+    const chunks: Buffer[] = [];
+
+    document.on("data", (chunk: Buffer) => chunks.push(chunk));
+    document.on("end", () => resolve(Buffer.concat(chunks)));
+    document.on("error", reject);
+
+    document
+      .fontSize(20)
+      .font("Helvetica-Bold")
+      .text("OpenPage Feedback");
+    document.moveDown();
+    document.fontSize(11).font("Helvetica");
+    document.text(`Feedback ID: ${feedbackId}`);
+    document.text(`Submitted: ${submittedAt.toLocaleString("en-IN")}`);
+    document.text(`From: ${readerName} <${readerEmail}>`);
+    document.text(`Rating: ${rating} / 5`);
+    document.text(`About: ${articleTitle ?? "OpenPage website"}`);
+    document.moveDown();
+    document.font("Helvetica-Bold").text("Feedback message");
+    document.moveDown(0.5);
+    document.font("Helvetica").text(feedback, {
+      width: 480,
+      lineGap: 4,
+    });
+    document.end();
+  });
+}
+
 export async function POST(request: Request) {
+  let feedbackSaved = false;
+
   try {
     const body: unknown = await request.json();
 
@@ -33,8 +83,7 @@ export async function POST(request: Request) {
       typeof input.feedback === "string" ? input.feedback.trim() : "";
 
     if (
-      !articleId ||
-      articleId.length > 100 ||
+      (articleId.length > 0 && articleId.length > 100) ||
       !readerName ||
       readerName.length > 100 ||
       !emailPattern.test(readerEmail) ||
@@ -54,49 +103,75 @@ export async function POST(request: Request) {
 
     const supabase = await createSupabaseServerClient();
 
-    const { data: article, error: articleError } = await supabase
-      .from("openpage_articles")
-      .select("id, title, slug")
-      .eq("id", articleId)
-      .eq("status", "published")
-      .maybeSingle();
+    let article: { id: string; title: string; slug: string } | null = null;
 
-    if (articleError) {
-      console.error("Article check failed:", articleError.message);
-      return NextResponse.json(
-        { error: "Could not verify the article. Please try again." },
-        { status: 500 }
-      );
-    }
+    if (articleId) {
+      const { data, error: articleError } = await supabase
+        .from("openpage_articles")
+        .select("id, title, slug")
+        .eq("id", articleId)
+        .eq("status", "published")
+        .maybeSingle();
 
-    if (!article) {
-      return NextResponse.json(
-        { error: "This article is unavailable for feedback." },
-        { status: 404 }
-      );
+      if (articleError) {
+        console.error("Article check failed:", articleError.message);
+        return NextResponse.json(
+          { error: "Could not verify the article. Please try again." },
+          { status: 500 }
+        );
+      }
+
+      if (!data) {
+        return NextResponse.json(
+          { error: "This article is unavailable for feedback." },
+          { status: 404 }
+        );
+      }
+
+      article = data;
     }
 
     // Save feedback first. Email failure must not delete feedback.
-    const { data: savedFeedback, error: insertError } = await supabase
+    const feedbackId = crypto.randomUUID();
+    const { error: insertError } = await supabase
       .from("openpage_feedback")
       .insert({
-        article_id: article.id,
+        id: feedbackId,
+        article_id: article?.id ?? null,
         reader_name: readerName,
         reader_email: readerEmail,
         rating,
+        message: feedback,
         feedback,
         email_status: "pending",
-      })
-      .select("id")
-      .single();
+      });
 
-    if (insertError || !savedFeedback) {
-      console.error("Feedback insert failed:", insertError?.message);
+    if (insertError) {
+      console.error("Feedback insert failed:", {
+        code: insertError.code,
+        message: insertError.message,
+        details: insertError.details,
+        hint: insertError.hint,
+      });
+      const message =
+        insertError.code === "42501"
+          ? "Supabase blocked the feedback save. Apply the OpenPage feedback permissions migration."
+          : insertError.code === "23502"
+            ? "The feedback table has a required field that this form does not provide. Check the OpenPage feedback table schema."
+            : insertError.code === "42703" || insertError.code === "PGRST204"
+              ? "The feedback table is missing a required column. Check the OpenPage feedback table schema."
+              : "Could not save feedback. Please try again.";
       return NextResponse.json(
-        { error: "Could not save feedback. Please try again." },
+        {
+          error:
+            process.env.NODE_ENV === "development"
+              ? `${message} (Supabase ${insertError.code}: ${insertError.message})`
+              : message,
+        },
         { status: 500 }
       );
     }
+    feedbackSaved = true;
 
     const smtpUser = process.env.SMTP_USER;
     const smtpPassword = process.env.SMTP_APP_PASSWORD;
@@ -105,11 +180,16 @@ export async function POST(request: Request) {
     if (!smtpUser || !smtpPassword || !adminEmail) {
       console.error("OpenPage Gmail settings are incomplete.");
       return NextResponse.json(
-        { message: "Feedback submitted successfully." },
+        {
+          message:
+            "Feedback saved. Email notifications are not configured on the server.",
+          emailSent: false,
+        },
         { status: 201 }
       );
     }
 
+    const submittedAt = new Date();
     const transporter = nodemailer.createTransport({
       service: "gmail",
       auth: {
@@ -117,17 +197,30 @@ export async function POST(request: Request) {
         pass: smtpPassword,
       },
     });
+    const feedbackPdf = await createFeedbackPdf({
+      feedbackId,
+      readerName,
+      readerEmail,
+      rating,
+      feedback,
+      articleTitle: article?.title ?? null,
+      submittedAt,
+    });
 
     const results = await Promise.allSettled([
       transporter.sendMail({
         from: { name: "OpenPage", address: smtpUser },
         to: adminEmail,
         replyTo: readerEmail,
-        subject: `New feedback on OpenPage: ${article.title}`,
+        subject: article
+          ? `New feedback on OpenPage: ${article.title}`
+          : "New website feedback on OpenPage",
         text: [
-          "New article feedback received.",
+          article
+            ? "New article feedback received."
+            : "New website feedback received.",
           "",
-          `Article: ${article.title}`,
+          ...(article ? [`Article: ${article.title}`] : []),
           `Reader: ${readerName}`,
           `Reader email: ${readerEmail}`,
           `Rating: ${rating}/5`,
@@ -135,15 +228,26 @@ export async function POST(request: Request) {
           "Feedback:",
           feedback,
         ].join("\n"),
+        attachments: [
+          {
+            filename: `openpage-feedback-${feedbackId}.pdf`,
+            content: feedbackPdf,
+            contentType: "application/pdf",
+          },
+        ],
       }),
       transporter.sendMail({
         from: { name: "OpenPage", address: smtpUser },
         to: readerEmail,
-        subject: `Thank you for your feedback — ${article.title}`,
+        subject: article
+          ? `Thank you for your feedback — ${article.title}`
+          : "Thank you for your feedback — OpenPage",
         text: [
           `Hi ${readerName},`,
           "",
-          `Thank you for sharing your feedback on "${article.title}" on OpenPage.`,
+          article
+            ? `Thank you for sharing your feedback on "${article.title}" on OpenPage.`
+            : "Thank you for sharing your feedback about OpenPage.",
           "Your feedback has been received successfully.",
           "",
           "Thanks,",
@@ -152,32 +256,51 @@ export async function POST(request: Request) {
       }),
     ]);
 
-    const allEmailsSent = results.every(
-      (result) => result.status === "fulfilled"
-    );
+    const adminEmailSent = results[0].status === "fulfilled";
+    const thankYouEmailSent = results[1].status === "fulfilled";
 
     results.forEach((result, index) => {
       if (result.status === "rejected") {
-        console.error(
-          `OpenPage email ${index + 1} failed:`,
+        const reason =
           result.reason instanceof Error
-            ? result.reason.message
-            : "Unknown email error"
+            ? {
+                name: result.reason.name,
+                message: result.reason.message,
+              }
+            : { message: String(result.reason) };
+        console.error(
+          index === 0
+            ? "OpenPage admin feedback email failed:"
+            : "OpenPage user thank-you email failed:",
+          reason
         );
       }
     });
 
-    const { error: statusError } = await supabase
-      .from("openpage_feedback")
-      .update({ email_status: allEmailsSent ? "sent" : "failed" })
-      .eq("id", savedFeedback.id);
+    if (!adminEmailSent || !thankYouEmailSent) {
+      const deliveryMessage =
+        adminEmailSent && !thankYouEmailSent
+          ? "Feedback saved and admin notified, but the thank-you email to you could not be sent."
+          : !adminEmailSent && thankYouEmailSent
+            ? "Feedback saved and the thank-you email was sent, but the admin notification could not be sent."
+            : "Feedback saved, but neither notification email could be sent.";
 
-    if (statusError) {
-      console.error("Could not update email status:", statusError.message);
+      return NextResponse.json(
+        {
+          message: deliveryMessage,
+          adminEmailSent,
+          thankYouEmailSent,
+        },
+        { status: 201 }
+      );
     }
 
     return NextResponse.json(
-      { message: "Feedback submitted successfully." },
+      {
+        message: "Feedback saved and both notification emails sent.",
+        adminEmailSent: true,
+        thankYouEmailSent: true,
+      },
       { status: 201 }
     );
   } catch (error) {
@@ -187,8 +310,15 @@ export async function POST(request: Request) {
     );
 
     return NextResponse.json(
-      { error: "Invalid request. Please try again." },
-      { status: 400 }
+      feedbackSaved
+        ? {
+            message:
+            "Feedback saved, but email notifications could not be completed. Check the OpenPage server logs for the SMTP error.",
+          adminEmailSent: false,
+          thankYouEmailSent: false,
+        }
+        : { error: "Could not process feedback. Please check your details and try again." },
+      { status: feedbackSaved ? 201 : 500 }
     );
   }
 }

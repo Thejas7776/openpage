@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { getOpenPageVisitorId } from "@/lib/openpage-analytics";
 
 type ViewTrackerProps = {
   articleId: string;
@@ -9,14 +10,7 @@ type ViewTrackerProps = {
 
 export default function ViewTracker({ articleId }: ViewTrackerProps) {
   useEffect(() => {
-    let visitorId = localStorage.getItem("openpage_visitor_id");
-
-    if (!visitorId) {
-      visitorId = crypto.randomUUID();
-      localStorage.setItem("openpage_visitor_id", visitorId);
-    }
-
-    const currentVisitorId = visitorId;
+    const currentVisitorId = getOpenPageVisitorId();
 
     async function recordView() {
       try {
