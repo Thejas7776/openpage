@@ -2,6 +2,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import {
+  improvementOptions,
+  positiveFeedbackOptions,
+} from "@/lib/feedback-options";
 
 type FeedbackFormProps = {
   articleId?: string;
@@ -11,6 +15,7 @@ export default function FeedbackForm({ articleId }: FeedbackFormProps) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [rating, setRating] = useState(5);
+  const [selectedReasons, setSelectedReasons] = useState<string[]>([]);
   const [feedback, setFeedback] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
@@ -22,6 +27,24 @@ export default function FeedbackForm({ articleId }: FeedbackFormProps) {
     setMessage("");
     setSuccess(false);
 
+    const trimmedFeedback = feedback.trim();
+    const submittedFeedback = [
+      ...(selectedReasons.length > 0
+        ? [`Selected options:\n${selectedReasons.map((reason) => `- ${reason}`).join("\n")}`]
+        : []),
+      ...(trimmedFeedback ? [`Additional comments:\n${trimmedFeedback}`] : []),
+    ].join("\n\n");
+
+    if (submittedFeedback.length < 3 || submittedFeedback.length > 2000) {
+      setMessage(
+        submittedFeedback.length > 2000
+          ? "Please shorten your comments so the total feedback is under 2,000 characters."
+          : "Select at least one option or enter a comment."
+      );
+      setSubmitting(false);
+      return;
+    }
+
     try {
       const response = await fetch("/api/feedback", {
         method: "POST",
@@ -31,7 +54,8 @@ export default function FeedbackForm({ articleId }: FeedbackFormProps) {
           reader_name: name.trim(),
           reader_email: email.trim(),
           rating,
-          feedback: feedback.trim(),
+          feedback: trimmedFeedback,
+          selected_reasons: selectedReasons,
         }),
       });
 
@@ -65,6 +89,7 @@ export default function FeedbackForm({ articleId }: FeedbackFormProps) {
       setName("");
       setEmail("");
       setRating(5);
+      setSelectedReasons([]);
       setFeedback("");
     } catch (error) {
       setMessage(
@@ -127,7 +152,12 @@ export default function FeedbackForm({ articleId }: FeedbackFormProps) {
               <button
                 key={value}
                 type="button"
-                onClick={() => setRating(value)}
+                onClick={() => {
+                  if ((rating <= 3) !== (value <= 3)) {
+                    setSelectedReasons([]);
+                  }
+                  setRating(value);
+                }}
                 aria-pressed={rating === value}
                 aria-label={`${value} star${value === 1 ? "" : "s"}`}
                 className={`text-3xl ${
@@ -143,21 +173,63 @@ export default function FeedbackForm({ articleId }: FeedbackFormProps) {
           </div>
         </fieldset>
 
+        <fieldset>
+          <legend className="mb-2 font-semibold">
+            {rating >= 4
+              ? `Thank you for your ${rating}-star rating! What did you enjoy?`
+              : "What improvements would make your experience better?"}
+          </legend>
+          <p className="mb-3 text-sm text-slate-600">
+            Select all that apply.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(rating >= 4 ? positiveFeedbackOptions : improvementOptions).map(
+              (option) => (
+                <label
+                  key={option}
+                  className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 hover:bg-slate-50"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedReasons.includes(option)}
+                    onChange={(event) => {
+                      setSelectedReasons((current) =>
+                        event.target.checked
+                          ? [...current, option]
+                          : current.filter((reason) => reason !== option)
+                      );
+                    }}
+                    className="mt-1 h-4 w-4 accent-blue-600"
+                  />
+                  <span className="text-sm text-slate-700">{option}</span>
+                </label>
+              )
+            )}
+          </div>
+        </fieldset>
+
         <div>
           <label htmlFor="reader_feedback" className="mb-2 block font-semibold">
-            Your feedback *
+            {rating >= 4 ? "Anything else you’d like to share?" : "Additional improvement suggestions"}
           </label>
           <textarea
             id="reader_feedback"
-            required
-            minLength={3}
+            required={selectedReasons.length === 0}
+            minLength={selectedReasons.length === 0 ? 3 : undefined}
             maxLength={2000}
             rows={5}
             value={feedback}
             onChange={(event) => setFeedback(event.target.value)}
             className="w-full rounded-lg border border-slate-300 px-4 py-3"
-            placeholder="What did you like, or what could be improved?"
+            placeholder={
+              rating >= 4
+                ? "Tell us what made the experience enjoyable..."
+                : "Tell us what we could do better..."
+            }
           />
+          <p className="mt-2 text-xs text-slate-500">
+            Select at least one checkbox or add a comment.
+          </p>
         </div>
 
         <button

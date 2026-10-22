@@ -3,6 +3,10 @@ import { NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import PDFDocument from "pdfkit";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import {
+  improvementOptions,
+  positiveFeedbackOptions,
+} from "@/lib/feedback-options";
 
 export const runtime = "nodejs";
 
@@ -13,6 +17,7 @@ function createFeedbackPdf({
   readerName,
   readerEmail,
   rating,
+  selectedReasons,
   feedback,
   articleTitle,
   submittedAt,
@@ -21,6 +26,7 @@ function createFeedbackPdf({
   readerName: string;
   readerEmail: string;
   rating: number;
+  selectedReasons: string[];
   feedback: string;
   articleTitle: string | null;
   submittedAt: Date;
@@ -97,7 +103,17 @@ function createFeedbackPdf({
       { label: "Reader email", value: readerEmail },
       { label: "Rating", value: `${rating} / 5` },
       { label: "About", value: articleTitle ?? "OpenPage website" },
-      { label: "Feedback message", value: feedback },
+      {
+        label: rating >= 4 ? "What the reader enjoyed" : "Suggested improvements",
+        value:
+          selectedReasons.length > 0
+            ? selectedReasons.map((reason) => `- ${reason}`).join("\n")
+            : "No options selected",
+      },
+      {
+        label: "Additional comments",
+        value: feedback || "No additional comments",
+      },
     ];
 
     rows.forEach(({ label, value }, index) => {
@@ -174,6 +190,30 @@ export async function POST(request: Request) {
     const rating = input.rating;
     const feedback =
       typeof input.feedback === "string" ? input.feedback.trim() : "";
+    const selectedReasonsInput = input.selected_reasons;
+    const allowedReasons =
+      typeof rating === "number" && rating >= 4
+        ? positiveFeedbackOptions
+        : improvementOptions;
+    const selectedReasons =
+      Array.isArray(selectedReasonsInput) &&
+      selectedReasonsInput.every(
+        (reason): reason is string =>
+          typeof reason === "string" &&
+          allowedReasons.some((allowedReason) => allowedReason === reason)
+      )
+        ? [...new Set(selectedReasonsInput)]
+        : null;
+    const storedFeedback = [
+      ...(selectedReasons && selectedReasons.length > 0
+        ? [
+            `Selected options:\n${selectedReasons
+              .map((reason) => `- ${reason}`)
+              .join("\n")}`,
+          ]
+        : []),
+      ...(feedback ? [`Additional comments:\n${feedback}`] : []),
+    ].join("\n\n");
 
     if (
       (articleId.length > 0 && articleId.length > 100) ||
@@ -185,8 +225,9 @@ export async function POST(request: Request) {
       !Number.isInteger(rating) ||
       rating < 1 ||
       rating > 5 ||
-      feedback.length < 3 ||
-      feedback.length > 2000
+      selectedReasons === null ||
+      (feedback.length < 3 && selectedReasons.length === 0) ||
+      storedFeedback.length > 2000
     ) {
       return NextResponse.json(
         { error: "Please check your name, email, rating and feedback." },
@@ -234,8 +275,8 @@ export async function POST(request: Request) {
         reader_name: readerName,
         reader_email: readerEmail,
         rating,
-        message: feedback,
-        feedback,
+        message: storedFeedback,
+        feedback: storedFeedback,
         email_status: "pending",
       });
 
@@ -295,6 +336,7 @@ export async function POST(request: Request) {
       readerName,
       readerEmail,
       rating,
+      selectedReasons,
       feedback,
       articleTitle: article?.title ?? null,
       submittedAt,
@@ -318,9 +360,16 @@ export async function POST(request: Request) {
           `Reader: ${readerName}`,
           `Reader email: ${readerEmail}`,
           `Rating: ${rating}/5`,
+          ...(selectedReasons.length > 0
+            ? [
+                "",
+                rating >= 4 ? "What the reader enjoyed:" : "Suggested improvements:",
+                ...selectedReasons.map((reason) => `- ${reason}`),
+              ]
+            : []),
           "",
-          "Feedback:",
-          feedback,
+          "Additional comments:",
+          feedback || "None",
         ].join("\n"),
         attachments: [
           {
