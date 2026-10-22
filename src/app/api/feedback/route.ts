@@ -26,31 +26,124 @@ function createFeedbackPdf({
   submittedAt: Date;
 }): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const document = new PDFDocument({ margin: 56 });
+    const document = new PDFDocument({
+      size: "A4",
+      margin: 48,
+      bufferPages: true,
+    });
     const chunks: Buffer[] = [];
+    const left = document.page.margins.left;
+    const right = document.page.width - document.page.margins.right;
+    const tableWidth = right - left;
+    const labelWidth = 132;
+    const valueWidth = tableWidth - labelWidth;
+    const padding = 10;
+    const bottom = document.page.height - document.page.margins.bottom;
 
     document.on("data", (chunk: Buffer) => chunks.push(chunk));
     document.on("end", () => resolve(Buffer.concat(chunks)));
     document.on("error", reject);
 
-    document
-      .fontSize(20)
-      .font("Helvetica-Bold")
-      .text("OpenPage Feedback");
-    document.moveDown();
-    document.fontSize(11).font("Helvetica");
-    document.text(`Feedback ID: ${feedbackId}`);
-    document.text(`Submitted: ${submittedAt.toLocaleString("en-IN")}`);
-    document.text(`From: ${readerName} <${readerEmail}>`);
-    document.text(`Rating: ${rating} / 5`);
-    document.text(`About: ${articleTitle ?? "OpenPage website"}`);
-    document.moveDown();
-    document.font("Helvetica-Bold").text("Feedback message");
-    document.moveDown(0.5);
-    document.font("Helvetica").text(feedback, {
-      width: 480,
-      lineGap: 4,
+    const drawPageHeader = (continued = false) => {
+      document
+        .save()
+        .rect(0, 0, document.page.width, 112)
+        .fill("#172554")
+        .restore();
+      document
+        .fillColor("#ffffff")
+        .font("Helvetica-Bold")
+        .fontSize(10)
+        .text("OPENPAGE", left, 30, { characterSpacing: 1.4 });
+      document
+        .fontSize(22)
+        .text(continued ? "Feedback report (continued)" : "Feedback report", left, 50);
+      if (!continued) {
+        document
+          .fillColor("#cbd5e1")
+          .font("Helvetica")
+          .fontSize(10)
+          .text("Reader submission details", left, 82);
+      }
+      document.fillColor("#0f172a");
+      return 130;
+    };
+
+    const drawTableHeading = (y: number) => {
+      document
+        .rect(left, y, tableWidth, 28)
+        .fill("#e2e8f0")
+        .stroke("#cbd5e1");
+      document
+        .fillColor("#334155")
+        .font("Helvetica-Bold")
+        .fontSize(9)
+        .text("FIELD", left + padding, y + 9);
+      document.text("SUBMISSION DETAILS", left + labelWidth + padding, y + 9);
+      document
+        .moveTo(left + labelWidth, y)
+        .lineTo(left + labelWidth, y + 28)
+        .stroke("#cbd5e1");
+      document.fillColor("#0f172a");
+      return y + 28;
+    };
+
+    let y = drawTableHeading(drawPageHeader());
+
+    const rows = [
+      { label: "Feedback ID", value: feedbackId },
+      { label: "Submitted", value: submittedAt.toLocaleString("en-IN") },
+      { label: "Reader name", value: readerName },
+      { label: "Reader email", value: readerEmail },
+      { label: "Rating", value: `${rating} / 5` },
+      { label: "About", value: articleTitle ?? "OpenPage website" },
+      { label: "Feedback message", value: feedback },
+    ];
+
+    rows.forEach(({ label, value }, index) => {
+      document.font("Helvetica").fontSize(10);
+      const labelHeight = document.heightOfString(label, {
+        width: labelWidth - padding * 2,
+        lineGap: 3,
+      });
+      const valueHeight = document.heightOfString(value, {
+        width: valueWidth - padding * 2,
+        lineGap: 3,
+      });
+      const rowHeight = Math.max(labelHeight, valueHeight) + padding * 2;
+
+      if (y + rowHeight > bottom) {
+        document.addPage();
+        y = drawTableHeading(drawPageHeader(true));
+      }
+
+      document
+        .rect(left, y, tableWidth, rowHeight)
+        .fillAndStroke(index % 2 === 0 ? "#ffffff" : "#f8fafc", "#cbd5e1");
+      document
+        .moveTo(left + labelWidth, y)
+        .lineTo(left + labelWidth, y + rowHeight)
+        .stroke("#cbd5e1");
+      document
+        .fillColor("#475569")
+        .font("Helvetica-Bold")
+        .fontSize(9)
+        .text(label, left + padding, y + padding, {
+          width: labelWidth - padding * 2,
+          lineGap: 3,
+        });
+      document
+        .fillColor("#0f172a")
+        .font("Helvetica")
+        .fontSize(10)
+        .text(value, left + labelWidth + padding, y + padding, {
+          width: valueWidth - padding * 2,
+          lineGap: 3,
+        });
+
+      y += rowHeight;
     });
+
     document.end();
   });
 }
