@@ -312,6 +312,7 @@ export async function POST(request: Request) {
           article
             ? "New article feedback received."
             : "New website feedback received.",
+          "The formatted feedback report is attached as a PDF.",
           "",
           ...(article ? [`Article: ${article.title}`] : []),
           `Reader: ${readerName}`,
@@ -323,7 +324,7 @@ export async function POST(request: Request) {
         ].join("\n"),
         attachments: [
           {
-            filename: `openpage-feedback-${feedbackId}.pdf`,
+            filename: `openpage-feedback-table-${feedbackId}.pdf`,
             content: feedbackPdf,
             contentType: "application/pdf",
           },
