@@ -1,5 +1,6 @@
 
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
 const MAX_TITLE_LENGTH = 200;
@@ -125,6 +126,10 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ error: displayError }, { status: 500 });
   }
+
+  revalidatePath("/");
+  revalidatePath("/articles");
+  revalidatePath(`/articles/${slug}`);
 
   return NextResponse.json({ url: `/articles/${slug}` }, { status: 201 });
 }
