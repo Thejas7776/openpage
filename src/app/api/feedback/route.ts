@@ -359,6 +359,8 @@ export async function POST(request: Request) {
           message:
             "Feedback saved. Email notifications are not configured on the server.",
           emailSent: false,
+          adminEmailSent: false,
+          thankYouEmailSent: false,
         },
         { status: 201 }
       );
@@ -440,8 +442,17 @@ export async function POST(request: Request) {
       }),
     ]);
 
-    const adminEmailSent = results[0].status === "fulfilled";
-    const thankYouEmailSent = results[1].status === "fulfilled";
+    const emailWasAccepted = (
+      result: (typeof results)[number],
+      recipient: string
+    ) =>
+      result.status === "fulfilled" &&
+      (result.value.accepted ?? []).some(
+        (acceptedAddress) =>
+          acceptedAddress.toLowerCase() === recipient.toLowerCase()
+      );
+    const adminEmailSent = emailWasAccepted(results[0], adminEmail);
+    const thankYouEmailSent = emailWasAccepted(results[1], readerEmail);
 
     results.forEach((result, index) => {
       if (result.status === "rejected") {
@@ -458,6 +469,20 @@ export async function POST(request: Request) {
             : "OpenPage user thank-you email failed:",
           reason
         );
+      } else {
+        const recipient = index === 0 ? adminEmail : readerEmail;
+        if (!emailWasAccepted(result, recipient)) {
+          console.error(
+            index === 0
+              ? "SMTP did not accept the OpenPage admin email recipient:"
+              : "SMTP did not accept the OpenPage reader email recipient:",
+            {
+              rejected: result.value.rejected,
+              pending: result.value.pending,
+              response: result.value.response,
+            }
+          );
+        }
       }
     });
 
@@ -481,7 +506,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json(
       {
-        message: "Feedback saved and both notification emails sent.",
+        message:
+          "Feedback saved and both emails were accepted by the mail server. If the thank-you email is not in your inbox, check your spam or promotions folder.",
         adminEmailSent: true,
         thankYouEmailSent: true,
       },

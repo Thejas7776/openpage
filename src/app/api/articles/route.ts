@@ -1,5 +1,6 @@
 
 import { NextResponse } from "next/server";
+import nodemailer from "nodemailer";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { publishedArticlesCacheTag } from "@/lib/public-articles";
@@ -7,8 +8,10 @@ import { publishedArticlesCacheTag } from "@/lib/public-articles";
 const MAX_TITLE_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 500;
 const MAX_AUTHOR_LENGTH = 80;
+const MAX_AUTHOR_EMAIL_LENGTH = 254;
 const MAX_CATEGORY_LENGTH = 100;
 const MAX_CONTENT_LENGTH = 20_000;
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -26,6 +29,10 @@ export async function POST(request: Request) {
   const input = body as Record<string, unknown>;
   const authorName =
     typeof input.author_name === "string" ? input.author_name.trim() : "";
+  const authorEmail =
+    typeof input.author_email === "string"
+      ? input.author_email.trim().toLowerCase()
+      : "";
   const title = typeof input.title === "string" ? input.title.trim() : "";
   const description =
     typeof input.description === "string" ? input.description.trim() : "";
@@ -45,6 +52,8 @@ export async function POST(request: Request) {
   if (
     authorName.length < 1 ||
     authorName.length > MAX_AUTHOR_LENGTH ||
+    !emailPattern.test(authorEmail) ||
+    authorEmail.length > MAX_AUTHOR_EMAIL_LENGTH ||
     title.length < 1 ||
     title.length > MAX_TITLE_LENGTH ||
     description.length > MAX_DESCRIPTION_LENGTH ||
@@ -133,5 +142,66 @@ export async function POST(request: Request) {
   revalidatePath(`/articles/${slug}`);
   revalidateTag(publishedArticlesCacheTag, { expire: 0 });
 
-  return NextResponse.json({ url: `/articles/${slug}` }, { status: 201 });
+  let confirmationEmailSent = false;
+  const smtpUser = process.env.SMTP_USER;
+  const smtpPassword = process.env.SMTP_APP_PASSWORD;
+
+  if (!smtpUser || !smtpPassword) {
+    console.error(
+      "Article published, but publisher confirmation email settings are incomplete."
+    );
+  } else {
+    try {
+      const transporter = nodemailer.createTransport({
+        service: "gmail",
+        auth: {
+          user: smtpUser,
+          pass: smtpPassword,
+        },
+      });
+      const result = await transporter.sendMail({
+        from: { name: "OpenPage", address: smtpUser },
+        to: authorEmail,
+        subject: `Thank you for publishing on OpenPage, ${authorName}!`,
+        text: [
+          `Hi ${authorName},`,
+          "",
+          `Thank you for using OpenPage to publish your article, "${title}".`,
+          "We appreciate you sharing your work with our readers, and we hope they enjoy reading it.",
+          "",
+          `Read your article: ${new URL(`/articles/${slug}`, request.url).toString()}`,
+          "",
+          "Thanks for being part of OpenPage.",
+          "",
+          "The OpenPage Team",
+        ].join("\n"),
+      });
+
+      confirmationEmailSent = (result.accepted ?? []).some(
+        (acceptedAddress) =>
+          acceptedAddress.toLowerCase() === authorEmail
+      );
+
+      if (!confirmationEmailSent) {
+        console.error(
+          "Publisher confirmation email recipient was not accepted:",
+          {
+            rejected: result.rejected,
+            pending: result.pending,
+            response: result.response,
+          }
+        );
+      }
+    } catch (emailError) {
+      console.error(
+        "Could not send publisher confirmation email:",
+        emailError instanceof Error ? emailError.message : "Unknown email error"
+      );
+    }
+  }
+
+  return NextResponse.json(
+    { url: `/articles/${slug}`, confirmationEmailSent },
+    { status: 201 }
+  );
 }

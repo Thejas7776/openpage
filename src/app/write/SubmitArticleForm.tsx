@@ -92,6 +92,10 @@ export default function SubmitArticleForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...values,
+          author_email:
+            typeof values.author_email === "string"
+              ? values.author_email.trim()
+              : "",
           cover_image_file: undefined,
           cover_image_url: uploadedCoverImageUrl,
         }),
@@ -150,6 +154,25 @@ export default function SubmitArticleForm() {
           className="w-full rounded-lg border border-slate-300 px-4 py-3"
           placeholder="How should readers know you?"
         />
+      </div>
+
+      <div>
+        <label htmlFor="author_email" className="mb-2 block font-semibold">
+          Your email *
+        </label>
+        <input
+          id="author_email"
+          name="author_email"
+          type="email"
+          required
+          maxLength={254}
+          autoComplete="email"
+          className="w-full rounded-lg border border-slate-300 px-4 py-3"
+          placeholder="you@example.com"
+        />
+        <p className="mt-2 text-xs text-slate-500">
+          We’ll send a thank-you confirmation when your article is published.
+        </p>
       </div>
 
       <div>
