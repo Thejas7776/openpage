@@ -1,32 +1,17 @@
 
 import Link from "next/link";
-import { createSupabaseServerClient } from "@/lib/supabase-server";
-
-type Article = {
-  id: string;
-  title: string;
-  slug: string;
-  description: string | null;
-  category: string;
-  cover_image_url: string | null;
-  published_at: string | null;
-  created_at: string;
-};
+import {
+  getPublishedArticles,
+  type PublishedArticleSummary,
+} from "@/lib/public-articles";
+import CoverImage from "../CoverImage";
 
 export default async function ArticlesPage() {
-  const supabase = await createSupabaseServerClient();
-
-  const { data: articles, error } = await supabase
-    .from("openpage_articles")
-    .select(
-      "id, title, slug, description, category, cover_image_url, published_at, created_at"
-    )
-    .eq("status", "published")
-    .order("published_at", { ascending: false, nullsFirst: false })
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    console.error("Could not load OpenPage articles:", error.message);
+  let articles: PublishedArticleSummary[];
+  try {
+    articles = await getPublishedArticles();
+  } catch {
+    console.error("Could not load OpenPage articles.");
 
     return (
       <main className="min-h-screen bg-slate-50 p-8 text-slate-900">
@@ -70,18 +55,19 @@ export default async function ArticlesPage() {
           </p>
         ) : (
           <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {articles.map((article: Article) => (
+            {articles.map((article) => (
               <Link
                 key={article.id}
                 href={`/articles/${article.slug}`}
                 className="group overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-1 hover:shadow-lg"
               >
                 {article.cover_image_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <CoverImage
                     src={article.cover_image_url}
                     alt={article.title}
                     className="h-52 w-full object-cover"
+                    fallbackClassName="flex items-center justify-center bg-slate-100 text-sm text-slate-600"
+                    loading={article === articles[0] ? "eager" : "lazy"}
                   />
                 ) : (
                   <div className="flex h-52 items-center justify-center bg-slate-200 text-slate-500">

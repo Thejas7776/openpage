@@ -2,11 +2,17 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabase";
+import { markArticleAsPublishedByCurrentVisitor } from "@/lib/published-articles";
 
 export default function SubmitArticleForm() {
   const router = useRouter();
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [coverImageUrl, setCoverImageUrl] = useState("");
+  const [coverImageStatus, setCoverImageStatus] = useState<
+    "empty" | "loading" | "loaded" | "failed"
+  >("empty");
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -15,12 +21,80 @@ export default function SubmitArticleForm() {
 
     const formData = new FormData(event.currentTarget);
     const values = Object.fromEntries(formData.entries());
+    const coverImageFileInput = formData.get("cover_image_file");
+    const coverImageFile =
+      coverImageFileInput instanceof File && coverImageFileInput.size > 0
+        ? coverImageFileInput
+        : null;
+    const submittedCoverImageUrl =
+      typeof values.cover_image_url === "string"
+        ? values.cover_image_url.trim()
+        : "";
+
+    if (coverImageFile instanceof File && submittedCoverImageUrl) {
+      setError("Choose either an image file or an image URL, not both.");
+      setSubmitting(false);
+      return;
+    }
+
+    if (
+      submittedCoverImageUrl &&
+      (submittedCoverImageUrl !== coverImageUrl || coverImageStatus !== "loaded")
+    ) {
+      setError(
+        "Wait for the cover image preview to load successfully, or use a direct image URL."
+      );
+      setSubmitting(false);
+      return;
+    }
 
     try {
+      let uploadedCoverImageUrl = submittedCoverImageUrl;
+
+      if (coverImageFile instanceof File) {
+        const allowedTypes: Record<string, string> = {
+          "image/gif": "gif",
+          "image/jpeg": "jpg",
+          "image/png": "png",
+          "image/webp": "webp",
+        };
+        const extension = allowedTypes[coverImageFile.type];
+
+        if (!extension || coverImageFile.size > 5 * 1024 * 1024) {
+          setError("Choose a JPG, PNG, WebP, or GIF image under 5 MB.");
+          return;
+        }
+
+        const filePath = `${crypto.randomUUID()}.${extension}`;
+        const { data, error: uploadError } = await supabase.storage
+          .from("openpage-covers")
+          .upload(filePath, coverImageFile, {
+            cacheControl: "31536000",
+            contentType: coverImageFile.type,
+            upsert: false,
+          });
+
+        if (uploadError) {
+          console.error("Cover image upload failed:", uploadError.message);
+          setError(
+            "Could not upload the cover image. Please check that image storage is configured and try again."
+          );
+          return;
+        }
+
+        uploadedCoverImageUrl = supabase.storage
+          .from("openpage-covers")
+          .getPublicUrl(data.path).data.publicUrl;
+      }
+
       const response = await fetch("/api/articles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(values),
+        body: JSON.stringify({
+          ...values,
+          cover_image_file: undefined,
+          cover_image_url: uploadedCoverImageUrl,
+        }),
       });
       const result: unknown = await response.json();
 
@@ -40,6 +114,13 @@ export default function SubmitArticleForm() {
             : "Could not publish your article. Please try again.";
         setError(message);
         return;
+      }
+
+      const articleSlug = new URL(result.url, window.location.origin)
+        .pathname.split("/")
+        .pop();
+      if (articleSlug) {
+        markArticleAsPublishedByCurrentVisitor(articleSlug);
       }
 
       router.push(result.url);
@@ -121,11 +202,66 @@ export default function SubmitArticleForm() {
           id="cover_image_url"
           name="cover_image_url"
           type="url"
+          value={coverImageUrl}
+          onChange={(event) => {
+            const nextUrl = event.target.value.trim();
+            setCoverImageUrl(nextUrl);
+            setCoverImageStatus(nextUrl ? "loading" : "empty");
+          }}
           className="w-full rounded-lg border border-slate-300 px-4 py-3"
           placeholder="https://example.com/image.jpg"
         />
         <p className="mt-2 text-xs text-slate-500">
-          Optional. Use an image URL that is publicly accessible over HTTPS.
+          Optional. Paste a direct, public image URL—not a webpage or sharing
+          link. HTTPS is required.
+        </p>
+        {coverImageUrl && (
+          <div className="mt-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              key={coverImageUrl}
+              src={coverImageUrl}
+              alt="Cover image preview"
+              className={`max-h-56 max-w-full rounded-lg object-contain ${
+                coverImageStatus === "failed" ? "hidden" : ""
+              }`}
+              onLoad={() => setCoverImageStatus("loaded")}
+              onError={() => setCoverImageStatus("failed")}
+            />
+            <p
+              role={coverImageStatus === "failed" ? "alert" : undefined}
+              className={`mt-2 text-sm ${
+                coverImageStatus === "failed"
+                  ? "text-red-700"
+                  : coverImageStatus === "loaded"
+                    ? "text-green-700"
+                    : "text-slate-500"
+              }`}
+            >
+              {coverImageStatus === "failed"
+                ? "This link did not load as an image. Use the image’s direct address or upload the file below."
+                : coverImageStatus === "loaded"
+                  ? "Image preview loaded."
+                  : "Loading image preview..."}
+            </p>
+          </div>
+        )}
+        <label
+          htmlFor="cover_image_file"
+          className="mb-2 mt-4 block font-semibold"
+        >
+          Or upload an image
+        </label>
+        <input
+          id="cover_image_file"
+          name="cover_image_file"
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/gif"
+          className="w-full rounded-lg border border-slate-300 px-4 py-3"
+        />
+        <p className="mt-2 text-xs text-slate-500">
+          JPG, PNG, WebP, or GIF; maximum 5 MB. Use either a URL or an uploaded
+          file.
         </p>
       </div>
 

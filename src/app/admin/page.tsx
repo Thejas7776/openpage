@@ -109,6 +109,12 @@ export default async function AdminDashboardPage() {
           >
             View website
           </Link>
+          <a
+            href="/admin"
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium hover:bg-slate-100"
+          >
+            Refresh
+          </a>
         </header>
 
         {isDevelopment && (

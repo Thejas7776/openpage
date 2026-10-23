@@ -1,17 +1,30 @@
 
 "use client";
 
-import { useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
 import {
   improvementOptions,
   positiveFeedbackOptions,
 } from "@/lib/feedback-options";
+import {
+  subscribeToPublishedArticleMarkers,
+  wasArticlePublishedByCurrentVisitor,
+} from "@/lib/published-articles";
 
 type FeedbackFormProps = {
   articleId?: string;
+  articleSlug?: string;
 };
 
-export default function FeedbackForm({ articleId }: FeedbackFormProps) {
+export default function FeedbackForm({
+  articleId,
+  articleSlug,
+}: FeedbackFormProps) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [rating, setRating] = useState(5);
@@ -20,6 +33,18 @@ export default function FeedbackForm({ articleId }: FeedbackFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState(false);
+  const getIsPublisher = useCallback(
+    () =>
+      articleSlug
+        ? wasArticlePublishedByCurrentVisitor(articleSlug)
+        : false,
+    [articleSlug]
+  );
+  const isPublisher = useSyncExternalStore(
+    subscribeToPublishedArticleMarkers,
+    getIsPublisher,
+    () => false
+  );
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -100,6 +125,10 @@ export default function FeedbackForm({ articleId }: FeedbackFormProps) {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  if (isPublisher) {
+    return null;
   }
 
   return (

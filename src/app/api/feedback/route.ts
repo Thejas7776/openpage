@@ -105,10 +105,7 @@ function createFeedbackPdf({
       { label: "About", value: articleTitle ?? "OpenPage website" },
       {
         label: rating >= 4 ? "What the reader enjoyed" : "Suggested improvements",
-        value:
-          selectedReasons.length > 0
-            ? selectedReasons.map((reason) => `- ${reason}`).join("\n")
-            : "No options selected",
+        options: selectedReasons,
       },
       {
         label: "Additional comments",
@@ -116,16 +113,35 @@ function createFeedbackPdf({
       },
     ];
 
-    rows.forEach(({ label, value }, index) => {
+    rows.forEach((row, index) => {
+      const { label } = row;
+      const options = "options" in row ? (row.options ?? []) : null;
       document.font("Helvetica").fontSize(10);
       const labelHeight = document.heightOfString(label, {
         width: labelWidth - padding * 2,
         lineGap: 3,
       });
-      const valueHeight = document.heightOfString(value, {
-        width: valueWidth - padding * 2,
-        lineGap: 3,
-      });
+      const optionHeights =
+        options !== null
+          ? options.map((option) =>
+              document.heightOfString(option, {
+                width: valueWidth - padding * 2 - 16,
+                lineGap: 3,
+              })
+            )
+          : [];
+      const valueHeight =
+        options !== null
+          ? options.length > 0
+            ? optionHeights.reduce((height, itemHeight) => height + itemHeight + 6, -6)
+            : document.heightOfString("No options selected", {
+                width: valueWidth - padding * 2,
+                lineGap: 3,
+              })
+          : document.heightOfString(row.value ?? "", {
+              width: valueWidth - padding * 2,
+              lineGap: 3,
+            });
       const rowHeight = Math.max(labelHeight, valueHeight) + padding * 2;
 
       if (y + rowHeight > bottom) {
@@ -148,14 +164,39 @@ function createFeedbackPdf({
           width: labelWidth - padding * 2,
           lineGap: 3,
         });
-      document
-        .fillColor("#0f172a")
-        .font("Helvetica")
-        .fontSize(10)
-        .text(value, left + labelWidth + padding, y + padding, {
+      const valueX = left + labelWidth + padding;
+      const valueY = y + padding;
+      document.fillColor("#0f172a").font("Helvetica").fontSize(10);
+
+      if (options && options.length > 0) {
+        let optionY = valueY;
+
+        options.forEach((option, optionIndex) => {
+          const checkboxY = optionY + 1;
+          document
+            .lineWidth(0.8)
+            .rect(valueX, checkboxY, 9, 9)
+            .stroke("#334155")
+            .moveTo(valueX + 2, checkboxY + 5)
+            .lineTo(valueX + 4, checkboxY + 7)
+            .lineTo(valueX + 8, checkboxY + 2)
+            .lineWidth(1.2)
+            .stroke("#0f172a");
+
+          document.text(option, valueX + 16, optionY, {
+            width: valueWidth - padding * 2 - 16,
+            lineGap: 3,
+          });
+          optionY += optionHeights[optionIndex] + 6;
+        });
+      } else {
+        const value =
+          options !== null ? "No options selected" : (row.value ?? "");
+        document.text(value, valueX, valueY, {
           width: valueWidth - padding * 2,
           lineGap: 3,
         });
+      }
 
       y += rowHeight;
     });

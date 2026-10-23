@@ -1,24 +1,10 @@
 
 import Link from "next/link";
-import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { getPublishedArticles } from "@/lib/public-articles";
 import ArticleList, { type ArticleItem } from "./ArticleList";
-import FeedbackForm from "./articles/[slug]/FeedbackForm";
 
 export default async function Home() {
-  const supabase = await createSupabaseServerClient();
-
-  const { data, error } = await supabase
-    .from("openpage_articles")
-    .select(
-      "id, title, slug, description, category, cover_image_url, published_at, created_at"
-    )
-    .eq("status", "published")
-    .order("published_at", { ascending: false, nullsFirst: false })
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    console.error("Could not load OpenPage articles:", error.message);
-  }
+  const data = await getPublishedArticles();
 
   const articles: ArticleItem[] = (data ?? []).map((article) => ({
     id: article.id,
@@ -97,10 +83,6 @@ export default async function Home() {
             knowledge and ideas. This is where every new story begins.
           </p>
         </div>
-      </section>
-
-      <section className="mx-auto max-w-4xl px-6 py-14">
-        <FeedbackForm />
       </section>
 
       {/* ColdStar OTT Promotional Section */}

@@ -1,7 +1,8 @@
 
 import { NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { publishedArticlesCacheTag } from "@/lib/public-articles";
 
 const MAX_TITLE_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 500;
@@ -130,6 +131,7 @@ export async function POST(request: Request) {
   revalidatePath("/");
   revalidatePath("/articles");
   revalidatePath(`/articles/${slug}`);
+  revalidateTag(publishedArticlesCacheTag, { expire: 0 });
 
   return NextResponse.json({ url: `/articles/${slug}` }, { status: 201 });
 }

@@ -1,6 +1,8 @@
 
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { publishedArticlesCacheTag } from "@/lib/public-articles";
 
 export async function POST(request: Request) {
   const supabase = await createSupabaseServerClient();
@@ -72,5 +74,6 @@ export async function POST(request: Request) {
     );
   }
 
+  revalidateTag(publishedArticlesCacheTag, { expire: 0 });
   return NextResponse.redirect(new URL("/admin", request.url), 303);
 }

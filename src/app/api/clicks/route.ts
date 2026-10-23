@@ -42,9 +42,19 @@ export async function POST(request: Request) {
     .maybeSingle();
 
   if (articleError) {
-    console.error("Could not verify article click:", articleError.message);
+    console.error("Could not verify article click:", {
+      code: articleError.code,
+      message: articleError.message,
+      details: articleError.details,
+      hint: articleError.hint,
+    });
     return NextResponse.json(
-      { error: "Could not verify article." },
+      {
+        error:
+          process.env.NODE_ENV === "development"
+            ? `Could not verify article (${articleError.code}: ${articleError.message}).`
+            : "Could not verify article.",
+      },
       { status: 500 }
     );
   }
@@ -67,9 +77,22 @@ export async function POST(request: Request) {
     });
 
   if (insertError) {
-    console.error("Could not record article click:", insertError.message);
+    console.error("Could not record article click:", {
+      code: insertError.code,
+      message: insertError.message,
+      details: insertError.details,
+      hint: insertError.hint,
+    });
+    const error =
+      insertError.code === "42P01" || insertError.code === "PGRST205"
+        ? "Click tracking is not configured. Apply the OpenPage analytics migration in Supabase."
+        : insertError.code === "42501"
+          ? "Supabase denied the click event. Apply the OpenPage analytics permissions migration."
+          : process.env.NODE_ENV === "development"
+            ? `Could not record click (${insertError.code}: ${insertError.message}).`
+            : "Could not record click.";
     return NextResponse.json(
-      { error: "Could not record click." },
+      { error },
       { status: 500 }
     );
   }

@@ -23,9 +23,31 @@ export function trackArticleClick(articleId: string) {
       keepalive: true,
     });
 
-    void request.catch((error: unknown) => {
-      console.error("Could not record article click:", error);
-    });
+    void request
+      .then(async (response) => {
+        if (!response.ok) {
+          let errorMessage = `request failed (${response.status})`;
+          try {
+            const result: unknown = await response.json();
+            if (
+              result &&
+              typeof result === "object" &&
+              "error" in result &&
+              typeof result.error === "string"
+            ) {
+              errorMessage = result.error;
+            }
+          } catch (error) {
+            console.error("Could not read article click error response:", error);
+          }
+          console.error(
+            `Could not record article click: ${errorMessage}`
+          );
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("Could not record article click:", error);
+      });
   } catch (error) {
     console.error("Could not start article click tracking:", error);
   }

@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { trackArticleClick } from "@/lib/openpage-analytics";
+import CoverImage from "./CoverImage";
 
 export type ArticleItem = {
   id: string;
@@ -88,23 +88,23 @@ export default function ArticleList({ articles }: ArticleListProps) {
       </div>
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {filteredArticles.map((article) => (
+        {filteredArticles.map((article, index) => (
           <article
             key={article.id}
             className="flex flex-col overflow-hidden rounded-2xl border border-black/10 bg-white transition hover:-translate-y-1 hover:shadow-lg"
           >
             <Link
               href={`/articles/${article.slug}`}
-              onClick={() => trackArticleClick(article.id)}
               className="flex h-48 items-center justify-center overflow-hidden bg-gradient-to-br from-orange-100 via-amber-50 to-rose-100"
               aria-label={`Read ${article.title}`}
             >
               {article.cover_image_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
+                <CoverImage
                   src={article.cover_image_url}
                   alt={article.title}
                   className="h-full w-full object-cover"
+                  fallbackClassName="flex items-center justify-center bg-slate-100 text-sm text-slate-600"
+                  loading={index === 0 ? "eager" : "lazy"}
                 />
               ) : (
                 <span className="px-4 text-center text-4xl font-black tracking-tight text-orange-800/80">
@@ -134,7 +134,6 @@ export default function ArticleList({ articles }: ArticleListProps) {
 
               <Link
                 href={`/articles/${article.slug}`}
-                onClick={() => trackArticleClick(article.id)}
                 className="mt-6 font-semibold hover:text-orange-700"
               >
                 Read article →

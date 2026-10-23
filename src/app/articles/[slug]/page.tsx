@@ -1,22 +1,18 @@
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { createSupabaseServerClient } from "@/lib/supabase-server";
+import {
+  getPublishedArticle,
+  getPublishedArticles,
+} from "@/lib/public-articles";
+import CoverImage from "../../CoverImage";
 import FeedbackForm from "./FeedbackForm";
 import ViewTracker from "./ViewTracker";
 
-type Article = {
-  id: string;
-  title: string;
-  slug: string;
-  description: string | null;
-  content: string;
-  category: string;
-  author_name: string | null;
-  cover_image_url: string | null;
-  published_at: string | null;
-  created_at: string;
-};
+export async function generateStaticParams() {
+  const articles = await getPublishedArticles();
+  return articles.map(({ slug }) => ({ slug }));
+}
 
 export default async function ArticlePage({
   params,
@@ -24,27 +20,13 @@ export default async function ArticlePage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const supabase = await createSupabaseServerClient();
-
-  const { data, error } = await supabase
-    .from("openpage_articles")
-    .select(
-      "id, title, slug, description, content, category, author_name, cover_image_url, published_at, created_at"
-    )
-    .eq("slug", slug)
-    .eq("status", "published")
-    .maybeSingle();
-
-  if (error) {
-    console.error("Could not load OpenPage article:", error.message);
-    throw new Error("Unable to load this article.");
-  }
+  const data = await getPublishedArticle(slug);
 
   if (!data) {
     notFound();
   }
 
-  const article = data as Article;
+  const article = data;
   const date = article.published_at ?? article.created_at;
 
   return (
@@ -97,11 +79,12 @@ export default async function ArticlePage({
 
         {article.cover_image_url && (
           <div className="mt-8 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            <CoverImage
               src={article.cover_image_url}
               alt={article.title}
               className="max-h-[480px] w-full object-cover"
+              fallbackClassName="flex min-h-40 items-center justify-center bg-slate-100 text-sm text-slate-600"
+              loading="eager"
             />
           </div>
         )}
@@ -112,7 +95,7 @@ export default async function ArticlePage({
           </div>
         </div>
 
-        <FeedbackForm articleId={article.id} />
+        <FeedbackForm articleId={article.id} articleSlug={article.slug} />
 
         <div className="mt-8">
           <Link

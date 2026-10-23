@@ -1,16 +1,27 @@
 
 "use client";
 
-import { useEffect } from "react";
-import { getOpenPageVisitorId } from "@/lib/openpage-analytics";
+import { useEffect, useRef } from "react";
+import {
+  getOpenPageVisitorId,
+  trackArticleClick,
+} from "@/lib/openpage-analytics";
 
 type ViewTrackerProps = {
   articleId: string;
 };
 
 export default function ViewTracker({ articleId }: ViewTrackerProps) {
+  const trackedArticleId = useRef<string | null>(null);
+
   useEffect(() => {
+    if (trackedArticleId.current === articleId) {
+      return;
+    }
+    trackedArticleId.current = articleId;
+
     const currentVisitorId = getOpenPageVisitorId();
+    trackArticleClick(articleId);
 
     async function recordView() {
       try {
