@@ -175,7 +175,7 @@ export async function POST(request: Request) {
           "",
           `Read your article: ${new URL(`/articles/${slug}`, request.url).toString()}`,
           "",
-          `You can update or remove the cover photo at any time using this private link:`,
+          `You can edit your article details and update or remove its cover photo at any time using this private link:`,
           photoEditUrl.toString(),
           "",
           "Thanks for being part of OpenPage.",

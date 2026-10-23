@@ -19,10 +19,10 @@ export default async function ManageArticlePhotoPage({
           ← Back to OpenPage
         </Link>
 
-        <h1 className="mt-6 text-3xl font-bold">Manage article cover photo</h1>
+        <h1 className="mt-6 text-3xl font-bold">Manage your article</h1>
         <p className="mt-2 leading-7 text-slate-600">
-          Use the private link from your publishing confirmation email to update
-          or remove your article’s cover photo.
+          Use the private link from your publishing confirmation email to edit
+          your article details and manage its cover photo.
         </p>
 
         {editToken ? (

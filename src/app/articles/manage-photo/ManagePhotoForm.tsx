@@ -5,6 +5,9 @@ import { supabase } from "@/lib/supabase";
 
 type ArticleDetails = {
   title: string;
+  description: string | null;
+  category: string;
+  content: string;
   cover_image_url: string | null;
 };
 
@@ -51,6 +54,13 @@ export default function ManagePhotoForm({ token }: ManagePhotoFormProps) {
           typeof result.article === "object" &&
           "title" in result.article &&
           typeof result.article.title === "string" &&
+          "description" in result.article &&
+          (typeof result.article.description === "string" ||
+            result.article.description === null) &&
+          "category" in result.article &&
+          typeof result.article.category === "string" &&
+          "content" in result.article &&
+          typeof result.article.content === "string" &&
           "cover_image_url" in result.article &&
           (typeof result.article.cover_image_url === "string" ||
             result.article.cover_image_url === null)
@@ -96,6 +106,10 @@ export default function ManagePhotoForm({ token }: ManagePhotoFormProps) {
         body: JSON.stringify({
           action: "update",
           token,
+          title: article?.title ?? "",
+          description: article?.description ?? "",
+          category: article?.category ?? "",
+          content: article?.content ?? "",
           cover_image_url: nextImageUrl,
         }),
       });
@@ -112,10 +126,12 @@ export default function ManagePhotoForm({ token }: ManagePhotoFormProps) {
         );
       }
 
-      setImageUrl(nextImageUrl);
       setArticle((current) =>
-        current ? { ...current, cover_image_url: nextImageUrl || null } : current
+        current
+          ? { ...current, cover_image_url: nextImageUrl || null }
+          : current
       );
+      setImageUrl(nextImageUrl);
       setMessage(
         nextImageUrl
           ? "The article cover photo has been updated."
@@ -199,9 +215,74 @@ export default function ManagePhotoForm({ token }: ManagePhotoFormProps) {
       <div>
         <h2 className="text-xl font-bold">{article.title}</h2>
         <p className="mt-2 text-sm text-slate-600">
-          Replace the cover image with an upload or a direct public HTTPS image
-          URL, or remove it.
+          Edit your article details and update, replace, or remove its cover
+          photo.
         </p>
+      </div>
+
+      <div>
+        <label htmlFor="article_title" className="mb-2 block font-semibold">
+          Title
+        </label>
+        <input
+          id="article_title"
+          value={article.title}
+          maxLength={200}
+          onChange={(event) =>
+            setArticle({ ...article, title: event.target.value })
+          }
+          className="w-full rounded-lg border border-slate-300 px-4 py-3"
+        />
+      </div>
+
+      <div>
+        <label
+          htmlFor="article_description"
+          className="mb-2 block font-semibold"
+        >
+          Short description
+        </label>
+        <textarea
+          id="article_description"
+          value={article.description ?? ""}
+          maxLength={500}
+          rows={3}
+          onChange={(event) =>
+            setArticle({ ...article, description: event.target.value })
+          }
+          className="w-full rounded-lg border border-slate-300 px-4 py-3"
+        />
+      </div>
+
+      <div>
+        <label htmlFor="article_category" className="mb-2 block font-semibold">
+          Category
+        </label>
+        <input
+          id="article_category"
+          value={article.category}
+          maxLength={100}
+          onChange={(event) =>
+            setArticle({ ...article, category: event.target.value })
+          }
+          className="w-full rounded-lg border border-slate-300 px-4 py-3"
+        />
+      </div>
+
+      <div>
+        <label htmlFor="article_content" className="mb-2 block font-semibold">
+          Article content
+        </label>
+        <textarea
+          id="article_content"
+          value={article.content}
+          maxLength={20_000}
+          rows={14}
+          onChange={(event) =>
+            setArticle({ ...article, content: event.target.value })
+          }
+          className="w-full rounded-lg border border-slate-300 px-4 py-3"
+        />
       </div>
 
       {article.cover_image_url && (
@@ -234,6 +315,15 @@ export default function ManagePhotoForm({ token }: ManagePhotoFormProps) {
           {saving ? "Saving..." : "Save image URL"}
         </button>
       </div>
+
+      <button
+        type="button"
+        disabled={saving}
+        onClick={() => void savePhoto(imageUrl.trim())}
+        className="rounded-lg bg-blue-600 px-5 py-2 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+      >
+        {saving ? "Saving..." : "Save article details"}
+      </button>
 
       <div>
         <label htmlFor="cover_image_file" className="mb-2 block font-semibold">

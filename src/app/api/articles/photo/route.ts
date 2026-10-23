@@ -41,7 +41,9 @@ export async function POST(request: Request) {
 
   const { data: article, error: articleError } = await supabase
     .from("openpage_articles")
-    .select("id, title, slug, cover_image_url")
+    .select(
+      "id, title, description, category, content, slug, cover_image_url"
+    )
     .eq("slug", tokenPayload.slug)
     .eq("status", "published")
     .maybeSingle();
@@ -65,13 +67,36 @@ export async function POST(request: Request) {
     return NextResponse.json({
       article: {
         title: article.title,
+        description: article.description,
+        category: article.category,
+        content: article.content,
         cover_image_url: article.cover_image_url,
       },
     });
   }
 
-  if (input.action !== "update" || typeof input.cover_image_url !== "string") {
-    return NextResponse.json({ error: "Invalid photo update." }, { status: 400 });
+  const title = typeof input.title === "string" ? input.title.trim() : "";
+  const description =
+    typeof input.description === "string" ? input.description.trim() : "";
+  const category =
+    typeof input.category === "string" ? input.category.trim() : "";
+  const content = typeof input.content === "string" ? input.content.trim() : "";
+
+  if (
+    input.action !== "update" ||
+    typeof input.cover_image_url !== "string" ||
+    title.length < 1 ||
+    title.length > 200 ||
+    description.length > 500 ||
+    category.length < 1 ||
+    category.length > 100 ||
+    content.length < 1 ||
+    content.length > 20_000
+  ) {
+    return NextResponse.json(
+      { error: "Check the article fields and their maximum lengths." },
+      { status: 400 }
+    );
   }
 
   const coverImage = input.cover_image_url.trim();
@@ -97,14 +122,21 @@ export async function POST(request: Request) {
 
   const { error: updateError } = await supabase
     .from("openpage_articles")
-    .update({ cover_image_url: coverImageUrl })
+    .update({
+      title,
+      description: description || null,
+      category,
+      content,
+      cover_image_url: coverImageUrl,
+      updated_at: new Date().toISOString(),
+    })
     .eq("id", article.id)
     .eq("status", "published");
 
   if (updateError) {
-    console.error("Could not update article cover photo:", updateError.message);
+    console.error("Could not update article from publisher link:", updateError.message);
     return NextResponse.json(
-      { error: "Could not update the cover photo. Please try again." },
+      { error: "Could not update the article. Please try again." },
       { status: 500 }
     );
   }
