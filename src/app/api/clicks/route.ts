@@ -72,6 +72,7 @@ export async function POST(request: Request) {
       article_id: articleId,
       visitor_id: visitorId,
       event_name: eventName,
+      element_type: "article",
       target,
       page_path: `/articles/${article.slug}`,
     });

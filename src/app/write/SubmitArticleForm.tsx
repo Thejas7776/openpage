@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { markArticleAsPublishedByCurrentVisitor } from "@/lib/published-articles";
@@ -13,6 +13,8 @@ export default function SubmitArticleForm() {
   const [coverImageStatus, setCoverImageStatus] = useState<
     "empty" | "loading" | "loaded" | "failed"
   >("empty");
+  const coverImageFileInputRef = useRef<HTMLInputElement>(null);
+  const [selectedCoverImageName, setSelectedCoverImageName] = useState("");
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -31,13 +33,8 @@ export default function SubmitArticleForm() {
         ? values.cover_image_url.trim()
         : "";
 
-    if (coverImageFile instanceof File && submittedCoverImageUrl) {
-      setError("Choose either an image file or an image URL, not both.");
-      setSubmitting(false);
-      return;
-    }
-
     if (
+      !coverImageFile &&
       submittedCoverImageUrl &&
       (submittedCoverImageUrl !== coverImageUrl || coverImageStatus !== "loaded")
     ) {
@@ -226,14 +223,27 @@ export default function SubmitArticleForm() {
           name="cover_image_url"
           type="url"
           value={coverImageUrl}
+          disabled={Boolean(selectedCoverImageName)}
           onChange={(event) => {
             const nextUrl = event.target.value.trim();
             setCoverImageUrl(nextUrl);
             setCoverImageStatus(nextUrl ? "loading" : "empty");
           }}
-          className="w-full rounded-lg border border-slate-300 px-4 py-3"
+          className="w-full rounded-lg border border-slate-300 px-4 py-3 disabled:bg-slate-100 disabled:text-slate-500"
           placeholder="https://example.com/image.jpg"
         />
+        {coverImageUrl && (
+          <button
+            type="button"
+            onClick={() => {
+              setCoverImageUrl("");
+              setCoverImageStatus("empty");
+            }}
+            className="mt-2 text-sm font-medium text-red-700 underline hover:text-red-900"
+          >
+            Clear image URL
+          </button>
+        )}
         <p className="mt-2 text-xs text-slate-500">
           Optional. Paste a direct, public image URL—not a webpage or sharing
           link. HTTPS is required.
@@ -262,7 +272,7 @@ export default function SubmitArticleForm() {
               }`}
             >
               {coverImageStatus === "failed"
-                ? "This link did not load as an image. Use the image’s direct address or upload the file below."
+                ? "This link did not load as an image. Use a direct image address, or clear the URL to upload a file."
                 : coverImageStatus === "loaded"
                   ? "Image preview loaded."
                   : "Loading image preview..."}
@@ -280,11 +290,34 @@ export default function SubmitArticleForm() {
           name="cover_image_file"
           type="file"
           accept="image/jpeg,image/png,image/webp,image/gif"
-          className="w-full rounded-lg border border-slate-300 px-4 py-3"
+          disabled={Boolean(coverImageUrl)}
+          ref={coverImageFileInputRef}
+          onChange={(event) => {
+            setSelectedCoverImageName(event.target.files?.[0]?.name ?? "");
+            setError("");
+          }}
+          className="w-full rounded-lg border border-slate-300 px-4 py-3 disabled:bg-slate-100 disabled:text-slate-500"
         />
+        {selectedCoverImageName && (
+          <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
+            <span className="text-slate-600">{selectedCoverImageName}</span>
+            <button
+              type="button"
+              onClick={() => {
+                if (coverImageFileInputRef.current) {
+                  coverImageFileInputRef.current.value = "";
+                }
+                setSelectedCoverImageName("");
+              }}
+              className="font-medium text-red-700 underline hover:text-red-900"
+            >
+              Remove selected image
+            </button>
+          </div>
+        )}
         <p className="mt-2 text-xs text-slate-500">
-          JPG, PNG, WebP, or GIF; maximum 5 MB. Use either a URL or an uploaded
-          file.
+          JPG, PNG, WebP, or GIF; maximum 5 MB. Choose either an image URL or an
+          uploaded file. Clear your current choice to switch.
         </p>
       </div>
 
