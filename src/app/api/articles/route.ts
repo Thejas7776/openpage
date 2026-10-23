@@ -4,6 +4,7 @@ import nodemailer from "nodemailer";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { publishedArticlesCacheTag } from "@/lib/public-articles";
+import { createArticlePhotoEditToken } from "@/lib/article-photo-edit-token";
 
 const MAX_TITLE_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 500;
@@ -159,6 +160,9 @@ export async function POST(request: Request) {
           pass: smtpPassword,
         },
       });
+      const photoEditToken = createArticlePhotoEditToken(slug);
+      const photoEditUrl = new URL("/articles/manage-photo", request.url);
+      photoEditUrl.searchParams.set("token", photoEditToken);
       const result = await transporter.sendMail({
         from: { name: "OpenPage", address: smtpUser },
         to: authorEmail,
@@ -170,6 +174,9 @@ export async function POST(request: Request) {
           "We appreciate you sharing your work with our readers, and we hope they enjoy reading it.",
           "",
           `Read your article: ${new URL(`/articles/${slug}`, request.url).toString()}`,
+          "",
+          `You can update or remove the cover photo at any time using this private link:`,
+          photoEditUrl.toString(),
           "",
           "Thanks for being part of OpenPage.",
           "",
